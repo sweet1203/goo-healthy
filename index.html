@@ -297,9 +297,9 @@ const SEASONS = [
 ];
 const START = SEASONS[0].start;
 const END   = SEASONS[SEASONS.length-1].end;
-const NEW_PLAN_FROM = '2026-12-11'; // 이날부터 새 요일 구성(러닝·토요일 근력·자유 저녁)
+const NEW_PLAN_FROM = '2026-12-11'; // 이날부터 새 구성: 아침 매일 헬스장(근력·러닝 격일, 상·하체 분할), 저녁 수영·사이클 골라서
 const DOW = ['일','월','화','수','목','금','토'];
-const MORNING_GYM_DOWS = ['월','수','토']; // 그 외는 집 (새 구성: 목·일 야외 러닝)
+const MORNING_GYM_DOWS = ['월','수','토']; // 12/10까지: 그 외는 집 · 12/11부터: 매일 헬스장
 // 하루 큰 체크 3종 (테니스 기초연습은 저녁 운동 내용에 포함)
 const BIG_PROPS = ['아침 완료','저녁 완료','산책 완료'];
 const BIG_N = BIG_PROPS.length;
@@ -393,8 +393,17 @@ async function loadDay(date, force=false){
 
 /* ═══════════ 오늘(일자) 뷰 ═══════════ */
 function morningRule(dow, date){
-  if (date >= NEW_PLAN_FROM && (dow==='목'||dow==='일')) return '야외';
+  if (date >= NEW_PLAN_FROM) return '헬스장';
   return MORNING_GYM_DOWS.includes(dow) ? '헬스장' : '집';
+}
+// 아침 운동 설명 (12/11부터: 월·금 상체 / 화·목·토 러닝 / 수·일 하체)
+function morningPlan(dow, date, place){
+  if (date < NEW_PLAN_FROM) return `${place || morningRule(dow, date)} · 30~40분`;
+  if (dow==='월'||dow==='금') return '헬스장 · 💪 상체·턱걸이 40분';
+  if (dow==='수') return '헬스장 · 🦵 하체·코어 40분';
+  if (dow==='일') return '헬스장 · 🦵 하체·코어 가볍게 30분';
+  if (dow==='토') return '헬스장 · 🏃 트레드밀 주말 러닝';
+  return '헬스장 · 🏃 트레드밀 이지 러닝 4~5km';
 }
 // 저녁 운동 설명 (12/11부터 새 구성)
 function eveningPlan(dow, date){
@@ -403,11 +412,9 @@ function eveningPlan(dow, date){
     if (dow==='금') return '🎾 테니스 레슨';
     return '🎾 테니스 기초연습 · 10~20분';
   }
-  if (dow==='월'||dow==='수') return '자유 30분 — 🚴 자전거 · 🏊 수영 · 🎾 빈스윙';
-  if (dow==='화'||dow==='목') return '🏊 수영 또는 🚴 자전거 30분';
   if (dow==='금') return '🎾 테니스 레슨';
-  if (dow==='토') return '자유 20~30분 (선택)';
-  return '🧘 스트레칭·폼롤러 10~15분';
+  if (dow==='토'||dow==='일') return '🏊 수영 또는 🚴 사이클 골라서 30분 (선택)';
+  return '🏊 수영 또는 🚴 사이클 골라서 30분';
 }
 
 async function renderDay(){
@@ -442,7 +449,7 @@ async function renderDay(){
   const b = data.body || {};
 
   const bigChecks = [
-    { prop:'아침 완료', emoji:'🌅', title:'아침 운동 완료', desc:`${data.place || morningRule(dow, date)} · 30~40분` },
+    { prop:'아침 완료', emoji:'🌅', title:'아침 운동 완료', desc:morningPlan(dow, date, data.place) },
     { prop:'저녁 완료', emoji:'🌙', title:'저녁 운동 완료', desc:eveningPlan(dow, date) },
     { prop:'산책 완료', emoji:'🚶', title:'산책 완료', desc: date >= NEW_PLAN_FROM ? '강아지 산책 2km · 비 오면 실내 걷기·놀이로 대체' : '가볍게 걷기' },
   ];
