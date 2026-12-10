@@ -399,9 +399,10 @@ function morningRule(dow, date){
 // 아침 운동 설명 (12/11부터: 월·금 상체 / 화·목·토 러닝 / 수·일 하체)
 function morningPlan(dow, date, place){
   if (date < NEW_PLAN_FROM) return `${place || morningRule(dow, date)} · 30~40분`;
-  if (dow==='월'||dow==='금') return '헬스장 · 💪 상체·턱걸이 40분';
-  if (dow==='수') return '헬스장 · 🦵 하체·코어 40분';
-  if (dow==='일') return '헬스장 · 🦵 하체·코어 가볍게 30분';
+  if (dow==='월') return '헬스장 · 💪 상체 A 당기기·턱걸이 40분';
+  if (dow==='금') return '헬스장 · 💪 상체 B 밀기·어깨 40분';
+  if (dow==='수') return '헬스장 · 🦵 하체 A 스쿼트·허벅지 40분';
+  if (dow==='일') return '헬스장 · 🦵 하체 B 힙·햄스트링 가볍게 30분';
   if (dow==='토') return '헬스장 · 🏃 트레드밀 주말 러닝';
   return '헬스장 · 🏃 트레드밀 이지 러닝 4~5km';
 }
