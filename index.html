@@ -133,6 +133,30 @@
     .guide-btn .g-emoji { font-size: 1.3rem; }
     .guide-btn .g-arrow { margin-left: auto; color: var(--sub); }
 
+    /* 운동 튜토리얼 영상 버튼 (체크 항목 오른쪽) */
+    .vid-btn { flex-shrink: 0; align-self: center; border: none; border-radius: 12px; padding: 6px 10px;
+      background: #ffe8ee; color: #e5537a; font-size: 0.74rem; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; gap: 3px; touch-action: manipulation; font-family: inherit; }
+    .vid-btn:active { transform: scale(.95); }
+    .check-item.on .vid-btn { opacity: .55; }
+
+    /* 영상 시트 (아래에서 올라오는 팝업) */
+    #vid-overlay { display: none; position: fixed; inset: 0; background: rgba(40,30,50,.6); z-index: 300;
+      align-items: flex-end; justify-content: center; backdrop-filter: blur(3px); }
+    #vid-overlay.show { display: flex; }
+    #vid-sheet { background: #fff; width: min(480px, 100vw); border-radius: 24px 24px 0 0;
+      padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0,0,0,.2);
+      animation: vidUp .22s ease-out; }
+    @keyframes vidUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .vid-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .vid-title { flex: 1; font-weight: 800; font-size: 1rem; color: var(--text); }
+    #vid-close { border: none; background: var(--done-bg); width: 34px; height: 34px; border-radius: 50%;
+      font-size: 1rem; color: var(--sub); cursor: pointer; flex-shrink: 0; }
+    .vid-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+    .vid-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .vid-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.74rem; color: var(--sub); }
+    .vid-foot a { color: #e5537a; font-weight: 700; text-decoration: none; white-space: nowrap; }
+
     /* 메모 */
     .memo-box textarea { width: 100%; border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px;
       font-size: 0.9rem; color: var(--text); resize: vertical; min-height: 64px; outline: none; font-family: inherit; background: #fffafc; }
@@ -238,6 +262,15 @@
 </div>
 
 <div id="toast"></div>
+
+<!-- 운동 튜토리얼 영상 시트 -->
+<div id="vid-overlay" role="dialog" aria-modal="true" aria-labelledby="vid-title">
+  <div id="vid-sheet">
+    <div class="vid-head"><div class="vid-title" id="vid-title">▶ 운동 영상</div><button id="vid-close" aria-label="닫기">✕</button></div>
+    <div class="vid-frame" id="vid-frame"></div>
+    <div class="vid-foot"><span>자세만 참고하고, 세트·횟수는 오늘 플랜대로!</span><a id="vid-yt" href="#" target="_blank" rel="noopener">YouTube에서 보기 ›</a></div>
+  </div>
+</div>
 
 <header>
   <button class="lock-btn" id="lock-btn" title="로그인 / 로그아웃">🔑</button>
@@ -391,6 +424,78 @@ async function loadDay(date, force=false){
   return data;
 }
 
+/* ═══════════ 운동 튜토리얼 영상 ═══════════ */
+// 운동 이름(띄어쓰기 무시) → 짧은 YouTube 자세 영상 ID. 위에서부터 처음 맞는 것 하나만 사용하므로
+// 더 구체적인 이름(언더그립 랫풀다운, 싱글레그 RDL 등)을 일반 이름보다 먼저 둡니다.
+// 모든 ID는 퍼가기(임베드) 허용을 oEmbed로 확인함 (2026-12-11).
+const EXERCISE_VIDEOS = [
+  [/어시스트|풀업|친업/,                 'Otno-bwsnZw'], // 헬지니 · 어시스트 풀업 머신 가이드 3:39
+  [/언더그립|리버스그립/,                'pvzEKWxWuKQ'], // 제로범TV · 언더그립 랫풀다운 6:04
+  [/랫풀|렛풀/,                          'MpVD4WMoewM'], // 핏블리 · 랫풀다운 자세 5:43
+  [/체스트서포티드|인클라인덤벨로우/,    '8LFvtHy0o5I'], // 제로범TV · 인클라인 덤벨로우 9:38
+  [/원암|덤벨로우/,                      'FxCSw6L6M70'], // 제로범TV · 원암 덤벨로우 5:22
+  [/와이드.*로우/,                       'tPXgIaUucMw'], // 헬마드 · 시티드로우 그립 4:18
+  [/시티드로우|케이블로우|내로우/,       'guLhRDd8VTA'], // 탄단지혜 · 케이블 시티드로우 2:36
+  [/페이스풀/,                           '-asNNES5taw'], // 제로범TV · 페이스풀 3:43
+  [/해머컬/,                             'hFM3GLw9Cfk'], // 머슬맥TV · 해머컬 3:11
+  [/ez바|이지바|바벨컬/,                 'Dlg0W_5mq98'], // 강경원 · 바벨(EZ바) 컬 기초 8:32
+  [/니업|니레이즈|무릎당기기|레그레이즈/, '0-11-eeuIPE'], // 민핏 · 행잉 레이즈 3:45
+  [/데드행|매달리기/,                    'juhis5jjF7c'], // 보통사람을 위한 운동채널 · 매달리기 4:32
+  [/인클라인/,                           'u8DLHiad8Qc'], // 이웃짐 · 인클라인 덤벨 프레스 6:13
+  [/벤치프레스/,                         '4CzMB7o7nUc'], // Planfit · 덤벨 벤치프레스 1:53
+  [/아놀드/,                             'PPy2WOkiGjw'], // 피지컬갤러리 · 아놀드프레스 1:05
+  [/숄더프레스/,                         'OMCJoZfKhxM'], // 탄단지혜 · 덤벨 숄더프레스 2:48
+  [/레터럴|레터럴레이즈|사레레/,         'u_XiJWkPkj4'], // 키다리형 · 사이드 레터럴 레이즈 2:43
+  [/푸시다운|푸쉬다운|프레스다운/,       'ObEtLS9heOo'], // 강경원 · 케이블 푸시다운 7:53
+  [/오버헤드|트라이셉스익스텐션/,        'MrlEvAoM0iI'], // 제로범TV · 케이블 오버헤드 익스텐션 6:34
+  [/할로우/,                             'jqO95lqu8_0'], // 움직이기 · 할로우바디 단계별 4:34
+  [/로터리|토르소/,                      'hII4CNfQl8Y'], // 몸트TV · 토르소 머신 1:28
+  [/고블릿|가블릿/,                      'lI6Z6VIhOR4'], // 빅씨스 · 고블릿 스쿼트 2:43
+  [/레그프레스/,                         '_DMpbsVyphs'], // 쁨기적 · 레그프레스 발 위치 2:54
+  [/불가리안/,                           'pL9EFLzraYk'], // 채코치 · 불가리안 스플릿 스쿼트 3:21
+  [/리버스런지|백런지/,                  'v6kupXlaijo'], // 채코치 · 백런지 3:00
+  [/런지/,                               'SA9n0D8vcsA'], // 양수트레이너 · 워킹런지 3:21
+  [/레그익스텐션/,                       'BnNSjsXARjc'], // 바디메이커 · 레그익스텐션 3:45
+  [/시티드카프|앉아서카프/,              'A2diVybJsrg'], // 국관장 · 시티드 덤벨 카프레이즈 0:42
+  [/카프/,                               'w8j4mJdF79g'], // 문쌤재활 · 카프레이즈 4:25
+  [/팔로프/,                             '_2xWmYNnFS8'], // Colossus Fitness · 팔로프 프레스 4:02
+  [/(싱글레그|원레그|한다리).*(rdl|루마니안|데드)/, 'TO4VVuYlzoo'], // PhysioAct · 싱글레그 RDL 1:03
+  [/루마니안|rdl/,                       'hRVNKm9K4zU'], // 채코치 · 루마니안 데드리프트 4:36
+  [/(싱글레그|원레그|한다리).*브릿지/,   'khj_GTbbe94'], // 건배 · 싱글레그 브릿지 1:23
+  [/힙쓰러스트|힙스러스트|브릿지/,       'loW2NKuXmrQ'], // 일상의운동PT · 힙 쓰러스트 4:05
+  [/레그컬/,                             'VQefaBdz73w'], // 탄단지혜 · 라잉 레그컬 2:00
+  [/스텝업/,                             'KKc9E2Bwuao'], // 피트TV · 덤벨 스텝업 1:28
+  [/어브덕션|아웃타이/,                  '0ASD0EZ7l_Q'], // 메꿀다이어트짐 · 힙 어브덕션 4:46
+  [/사이드플랭크/,                       'fHJA-x1bh58'], // 채코치 · 사이드 플랭크 2:05
+  [/플랭크/,                             'Zq8nRY9P_cM'], // 바벨라토르 · 플랭크의 정석 5:14
+  [/스플릿스쿼트/,                       'erAfaflP5ho'], // 네이처PT · 스플릿 스쿼트 4:25
+  [/데드버그/,                           'bOCqXx0_tTs'], // 하이닥 · 데드버그 3:20
+  [/체스트프레스/,                       '6Y7zjxzmYDc'], // 메꿀다이어트짐 · 체스트프레스 머신 2:28
+  [/트레드밀|러닝머신|슬로우러닝|이지러닝/, 'R1OHezeeb54'], // 닥터힐러 · 런닝머신 슬로우조깅 4:40
+];
+// 준비운동·정리 스트레칭·걷기 같은 항목에는 버튼을 달지 않음
+const NO_VIDEO = /준비운동|스트레칭|워밍업|쿨다운|걷기/;
+function videoFor(text){
+  const t = String(text||'').replace(/\s+/g,'').toLowerCase();
+  if (!t || NO_VIDEO.test(t)) return null;
+  const hit = EXERCISE_VIDEOS.find(([re])=> re.test(t));
+  return hit ? hit[1] : null;
+}
+
+function openVideo(id, name){
+  $('vid-title').textContent = '▶ ' + (name || '운동 영상');
+  $('vid-yt').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
+  // youtube-nocookie: 시청 전 추적 쿠키 없음 · playsinline: iPhone에서 전체화면으로 튀지 않게
+  const src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&playsinline=1&rel=0&modestbranding=1';
+  // referrerpolicy: YouTube는 임베드 요청에 출처(Referer)가 없으면 '오류 153'을 띄움 → 명시적으로 보냄
+  $('vid-frame').innerHTML = `<iframe src="${esc(src)}" title="${esc(name||'운동 영상')}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  $('vid-overlay').classList.add('show');
+}
+function closeVideo(){
+  $('vid-overlay').classList.remove('show');
+  $('vid-frame').innerHTML = ''; // iframe 제거 → 재생 멈춤
+}
+
 /* ═══════════ 오늘(일자) 뷰 ═══════════ */
 function morningRule(dow, date){
   if (date >= NEW_PLAN_FROM) return '헬스장';
@@ -500,9 +605,11 @@ async function renderDay(){
     const hasLines = sec.lines && sec.lines.length;
     if (!hasItems && !hasLines && !sec.heading) return;
 
-    const itemsHtml = (sec.items||[]).map(it=>
-      `<div class="check-item ${it.checked?'on':''}" data-block="${esc(it.id)}"><div class="cb-box"></div><div class="ci-body"><div class="ci-title">${esc(it.text)}</div></div></div>`
-    ).join('');
+    const itemsHtml = (sec.items||[]).map(it=>{
+      const v = videoFor(it.text);
+      const vbtn = v ? `<button type="button" class="vid-btn" data-vid="${esc(v)}" data-name="${esc(it.text)}" aria-label="${esc(it.text)} 영상 보기">▶ 영상</button>` : '';
+      return `<div class="check-item ${it.checked?'on':''}" data-block="${esc(it.id)}"><div class="cb-box"></div><div class="ci-body"><div class="ci-title">${esc(it.text)}</div></div>${vbtn}</div>`;
+    }).join('');
 
     if (sec.collapsible){
       const sumTitle = esc((sec.heading||'자세히 보기').replace(/^[\s▸▶▷▾▼►▽◂]+/,'').trim() || '자세히 보기');
@@ -590,6 +697,10 @@ function bindDayEvents(date){
   // 운동 리스트 블록 체크
   $('day-body').querySelectorAll('.check-item[data-block]').forEach(el=>{
     el.addEventListener('click', ()=> toggleBlock(el));
+  });
+  // ▶ 영상 버튼 — 체크가 같이 토글되지 않게 이벤트 전파 차단
+  $('day-body').querySelectorAll('.vid-btn').forEach(b=>{
+    b.addEventListener('click', e=>{ e.stopPropagation(); openVideo(b.dataset.vid, b.dataset.name); });
   });
   const ms = $('memo-save'); if (ms) ms.addEventListener('click', ()=> saveMemo(date));
   // 저녁 유형 알약: 누르면 선택, 다시 누르면 해제 (저장은 '식단 저장')
@@ -807,6 +918,10 @@ function setupEvents(){
   $('prev-day').addEventListener('click', ()=>{ selectedDate = clamp(addDays(selectedDate,-1)); renderDay(); });
   $('next-day').addEventListener('click', ()=>{ selectedDate = clamp(addDays(selectedDate,1)); renderDay(); });
   $('today-btn').addEventListener('click', ()=>{ selectedDate = clamp(kstTodayStr()); renderDay(); });
+  // 영상 시트 닫기: ✕ · 바깥 어두운 영역 탭 · Esc
+  $('vid-close').addEventListener('click', closeVideo);
+  $('vid-overlay').addEventListener('click', e=>{ if (e.target === $('vid-overlay')) closeVideo(); });
+  document.addEventListener('keydown', e=>{ if (e.key==='Escape' && $('vid-overlay').classList.contains('show')) closeVideo(); });
   const moveMonth = (n)=>{ const m = calYear*12 + calMonth + n; calYear = Math.floor(m/12); calMonth = m%12; renderCalendar(); };
   $('cal-prev').addEventListener('click', ()=> moveMonth(-1));
   $('cal-next').addEventListener('click', ()=> moveMonth(1));
