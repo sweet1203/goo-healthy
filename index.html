@@ -327,6 +327,9 @@ const TOKEN_KEY = 'healthy9_token';
 const SEASONS = [
   { name:'시즌 1', start:'2026-11-17', end:'2026-12-16' },
   { name:'시즌 2', start:'2026-12-17', end:'2027-01-15' },
+  // ▼ 다음 시즌: 이 줄만 고치거나 한 줄 더 추가하면 앱 전체(날짜 이동·달력·진행률)가 따라옵니다.
+  //   노션 DB에도 같은 날짜의 페이지가 있어야 운동 내용이 보여요(없으면 '노션에서 찾지 못했어요' 안내).
+  { name:'시즌 3', start:'2027-01-16', end:'2027-02-14' },
 ];
 const START = SEASONS[0].start;
 const END   = SEASONS[SEASONS.length-1].end;
@@ -358,9 +361,10 @@ function dietState(checks){
 /* ═══════════ 상태 ═══════════ */
 let token = null;
 let selectedDate = null;
-let overview = [];          // 30일 요약 캐시
+let overview = [];          // 전체 시즌 요약 캐시
 let overviewLoaded = false;
 let dayCache = {};          // date → detail
+let renderSeq = 0;          // 날짜 화면 그리기 번호 (늦게 도착한 옛 응답 무시용)
 let calYear = 2026, calMonth = 10; // 0-indexed month (10 = 11월)
 
 /* ═══════════ 유틸 ═══════════ */
@@ -371,8 +375,10 @@ function clamp(d){ return d < START ? START : d > END ? END : d; }
 function addDays(dateStr, n){ const d=new Date(dateStr+'T00:00:00'); d.setDate(d.getDate()+n); const p=x=>String(x).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
 function dowOf(dateStr){ return DOW[new Date(dateStr+'T00:00:00').getDay()]; }
 function fmtMain(dateStr){ const d=new Date(dateStr+'T00:00:00'); return `${d.getMonth()+1}월 ${d.getDate()}일 (${dowOf(dateStr)})`; }
-function inRange(d){ return d>=START && d<=END; }
+function inRange(d){ return !!seasonOf(d); } // 시즌 사이 빈 날짜도 기간 밖으로 처리
 function seasonOf(d){ return SEASONS.find(s=> d>=s.start && d<=s.end) || null; }
+function seasonLen(s){ return Math.round((new Date(s.end+'T00:00:00') - new Date(s.start+'T00:00:00'))/86400000)+1; }
+const dotDate = (d)=> d.replace(/-/g,'.');
 // 그 날짜가 속한 주(월~일)의 월요일
 function weekMonday(dateStr){ const d=new Date(dateStr+'T00:00:00'); const back=(d.getDay()+6)%7; return addDays(dateStr, -back); }
 // 이번 주 자유식 사용 횟수 (overview 기준)
@@ -525,9 +531,10 @@ function eveningPlan(dow, date){
 
 async function renderDay(){
   const date = selectedDate;
+  const seq = ++renderSeq; // 이번 그리기 번호 — 기다리는 사이 날짜가 바뀌면 옛 결과는 버림
   $('date-main').textContent = fmtMain(date);
   const season = seasonOf(date);
-  $('date-sub').textContent = season ? `${season.name} · ${dayIndex(date)}일차 / 30일` : '플랜 기간 밖';
+  $('date-sub').textContent = season ? `${season.name} · ${dayIndex(date)}일차 / ${seasonLen(season)}일` : '플랜 기간 밖';
   $('prev-day').disabled = date <= START;
   $('next-day').disabled = date >= END;
 
@@ -535,13 +542,15 @@ async function renderDay(){
   body.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
 
   if (!inRange(date)){
-    body.innerHTML = `<div class="state"><span class="emoji">🗓️</span><p>플랜 기간은<br>2026.11.17 ~ 2027.01.15 이에요.</p></div>`;
+    body.innerHTML = `<div class="state"><span class="emoji">🗓️</span><p>플랜 기간은<br>${esc(dotDate(START))} ~ ${esc(dotDate(END))} 이에요.</p></div>`;
     return;
   }
 
   let data;
   try{ data = await loadDay(date); }
-  catch(e){ body.innerHTML = `<div class="state"><span class="emoji">😿</span><p>${esc(e.message)}</p></div>`; return; }
+  catch(e){ if (seq !== renderSeq) return; body.innerHTML = `<div class="state"><span class="emoji">😿</span><p>${esc(e.message)}</p></div>`; return; }
+
+  if (seq !== renderSeq) return; // 그 사이 다른 날짜로 이동했으면 이 결과는 그리지 않음
 
   if (!data.found){
     body.innerHTML = `<div class="state"><span class="emoji">🔍</span><p>이 날짜의 운동 페이지를<br>노션에서 찾지 못했어요.</p></div>`;
@@ -696,7 +705,7 @@ function bindDayEvents(date){
   });
   // 운동 리스트 블록 체크
   $('day-body').querySelectorAll('.check-item[data-block]').forEach(el=>{
-    el.addEventListener('click', ()=> toggleBlock(el));
+    el.addEventListener('click', ()=> toggleBlock(el, date));
   });
   // ▶ 영상 버튼 — 체크가 같이 토글되지 않게 이벤트 전파 차단
   $('day-body').querySelectorAll('.vid-btn').forEach(b=>{
@@ -785,7 +794,7 @@ async function toggleProp(el, date){
   finally{ el.classList.remove('ci-busy'); }
 }
 
-async function toggleBlock(el){
+async function toggleBlock(el, date){
   if (el.classList.contains('ci-busy')) return;
   const blockId = el.dataset.block;
   const next = !el.classList.contains('on');
@@ -793,7 +802,7 @@ async function toggleBlock(el){
   try{
     await api('/day', { method:'PATCH', body:JSON.stringify({ blockId, checked:next }) });
     // 캐시의 해당 블록 상태도 갱신
-    const data = dayCache[selectedDate];
+    const data = dayCache[date];
     data?.body?.sections?.forEach(s=> s.items?.forEach(it=>{ if (it.id===blockId) it.checked=next; }));
     toast(next?'💪 운동 체크!':'↩️ 해제', 1200);
   }catch(e){ el.classList.toggle('on', !next); toast('⚠️ 저장 실패: '+e.message); }
