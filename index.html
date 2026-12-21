@@ -340,9 +340,13 @@ const MORNING_GYM_DOWS = ['월','수','토']; // 12/10까지: 그 외는 집 · 
 const BIG_PROPS = ['아침 완료','저녁 완료','산책 완료'];
 // 시즌 3부터 저녁 운동은 '선택(보너스)' → 진행률은 아침 + 산책 2개만 셈 (저녁은 체크는 되지만 % 에는 안 들어감)
 const S3_FROM = '2027-01-16';
-const bigPropsFor = (date)=> date >= S3_FROM ? ['아침 완료','산책 완료'] : BIG_PROPS;
-const bigN = (date)=> bigPropsFor(date).length;
-const countDone = (checks, date)=> bigPropsFor(date).filter(p=> checks && checks[p]).length;
+// 여행(장소=호텔) 날도 저녁은 보너스 → 아침 + 걷기 2개만 셈
+const isTrip = (place)=> place === '호텔';
+const bigPropsFor = (date, place)=> (date >= S3_FROM || isTrip(place)) ? ['아침 완료','산책 완료'] : BIG_PROPS;
+const bigN = (date, place)=> bigPropsFor(date, place).length;
+const countDone = (checks, date, place)=> bigPropsFor(date, place).filter(p=> checks && checks[p]).length;
+// 여행 날 아침 설명 = 노션 제목에서 날짜 뒤 부분 (예: '대만 호텔 · 상체 A 덤벨 · 당기기')
+const tripPlan = (title)=> String(title||'').split(' · ').slice(1).join(' · ');
 // 식단 체크 3종 + 자유식(주 2회 허용)
 const DIET_PROPS = ['술 없음','야식 없음','단백질 챙김'];
 const DIET_N = DIET_PROPS.length;
@@ -573,15 +577,16 @@ async function renderDay(){
 
   const dow = data.dow || dowOf(date);
   const checks = data.checks || {};
-  const doneCount = countDone(checks, date);
-  const BIG_N = bigN(date);
+  const trip = isTrip(data.place);
+  const doneCount = countDone(checks, date, data.place);
+  const BIG_N = bigN(date, data.place);
   const pct = Math.round(doneCount/BIG_N*100);
   const b = data.body || {};
 
   const bigChecks = [
-    { prop:'아침 완료', emoji:'🌅', title:'아침 운동 완료', desc:morningPlan(dow, date, data.place) },
-    { prop:'저녁 완료', emoji:'🌙', title: date >= S3_FROM ? '저녁 운동 (선택 · 보너스)' : '저녁 운동 완료', desc:eveningPlan(dow, date) },
-    { prop:'산책 완료', emoji:'🚶', title:'산책 완료', desc: date >= NEW_PLAN_FROM ? '강아지 산책 2km · 비 오면 실내 걷기·놀이로 대체' : '가볍게 걷기' },
+    { prop:'아침 완료', emoji:'🌅', title:'아침 운동 완료', desc: trip ? '✈️ '+tripPlan(data.title) : morningPlan(dow, date, data.place) },
+    { prop:'저녁 완료', emoji:'🌙', title: (trip || date >= S3_FROM) ? '저녁 운동 (선택 · 보너스)' : '저녁 운동 완료', desc: trip ? '여행 중엔 쉬어도 OK — 호텔 수영장 있으면 🏊 수영 (보너스)' : eveningPlan(dow, date) },
+    { prop:'산책 완료', emoji:'🚶', title: trip ? '걷기 완료 (산책 대신)' : '산책 완료', desc: trip ? '🐶 대신 여행지 걷기 · 관광하며 6,000보 이상' : date >= NEW_PLAN_FROM ? '강아지 산책 2km · 비 오면 실내 걷기·놀이로 대체' : '가볍게 걷기' },
   ];
 
   let html = '';
@@ -838,8 +843,8 @@ async function saveMemo(date){
 
 function refreshRing(date){
   const data = dayCache[date]; if(!data) return;
-  const done = countDone(data.checks, date);
-  const BIG_N = bigN(date);
+  const done = countDone(data.checks, date, data.place);
+  const BIG_N = bigN(date, data.place);
   const ring = $('day-body').querySelector('.ring');
   if (ring){
     const C = 2*Math.PI*28;
@@ -875,8 +880,8 @@ function renderCalendar(){
     let dotCls = '', dietMark = '';
     if (within){
       const row = overview.find(r=> r.date===ds);
-      const n = row ? countDone(row.checks, ds) : 0;
-      dotCls = n>=bigN(ds) ? 'full' : n>0 ? 'partial' : '';
+      const n = row ? countDone(row.checks, ds, row.place) : 0;
+      dotCls = n>=bigN(ds, row?.place) ? 'full' : n>0 ? 'partial' : '';
       const st = row ? dietState(row.checks) : 'none';
       dietMark = st==='good' ? '🥗' : st==='free' ? '🎉' : '';
     }
@@ -891,9 +896,9 @@ function renderCalendar(){
 function renderOverview(){
   const season = seasonOf(selectedDate) || SEASONS[SEASONS.length-1];
   const rows = overview.filter(d=> d.date>=season.start && d.date<=season.end);
-  const total = rows.reduce((s,d)=> s + bigN(d.date), 0);
-  const done = rows.reduce((s,d)=> s + countDone(d.checks, d.date), 0);
-  const fullDays = rows.filter(d=> countDone(d.checks, d.date)===bigN(d.date)).length;
+  const total = rows.reduce((s,d)=> s + bigN(d.date, d.place), 0);
+  const done = rows.reduce((s,d)=> s + countDone(d.checks, d.date, d.place), 0);
+  const fullDays = rows.filter(d=> countDone(d.checks, d.date, d.place)===bigN(d.date, d.place)).length;
   const pct = total ? Math.round(done/total*100) : 0;
   const dietGood = rows.filter(d=> dietState(d.checks)==='good').length;
   const freeDays = rows.filter(d=> dietState(d.checks)==='free').length;
