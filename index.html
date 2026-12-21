@@ -336,10 +336,13 @@ const END   = SEASONS[SEASONS.length-1].end;
 const NEW_PLAN_FROM = '2026-12-11'; // 이날부터 새 구성: 아침 매일 헬스장(근력·러닝 격일, 상·하체 분할), 저녁 수영·사이클 골라서
 const DOW = ['일','월','화','수','목','금','토'];
 const MORNING_GYM_DOWS = ['월','수','토']; // 12/10까지: 그 외는 집 · 12/11부터: 매일 헬스장
-// 하루 큰 체크 3종 (테니스 기초연습은 저녁 운동 내용에 포함)
+// 하루 큰 체크 3종 (시즌 3부터는 저녁=선택 → 진행률은 2종)
 const BIG_PROPS = ['아침 완료','저녁 완료','산책 완료'];
-const BIG_N = BIG_PROPS.length;
-const countDone = (checks)=> BIG_PROPS.filter(p=> checks && checks[p]).length;
+// 시즌 3부터 저녁 운동은 '선택(보너스)' → 진행률은 아침 + 산책 2개만 셈 (저녁은 체크는 되지만 % 에는 안 들어감)
+const S3_FROM = '2027-01-16';
+const bigPropsFor = (date)=> date >= S3_FROM ? ['아침 완료','산책 완료'] : BIG_PROPS;
+const bigN = (date)=> bigPropsFor(date).length;
+const countDone = (checks, date)=> bigPropsFor(date).filter(p=> checks && checks[p]).length;
 // 식단 체크 3종 + 자유식(주 2회 허용)
 const DIET_PROPS = ['술 없음','야식 없음','단백질 챙김'];
 const DIET_N = DIET_PROPS.length;
@@ -510,6 +513,16 @@ function morningRule(dow, date){
 // 아침 운동 설명 (12/11부터: 월·금 상체 / 화·목·토 러닝 / 수·일 하체)
 function morningPlan(dow, date, place){
   if (date < NEW_PLAN_FROM) return `${place || morningRule(dow, date)} · 30~40분`;
+  if (date >= S3_FROM){ // 시즌 3: 근력 날에도 러닝 · 토 러닝 · 일 사이클
+    const km = date >= '2027-02-01' ? 3 : 2;
+    if (dow==='월') return `헬스장 · 💪 상체 A 당기기 + 🏃 러닝 ${km}km`;
+    if (dow==='화') return `헬스장 · 🦵 하체 A 스쿼트 + 🏃 러닝 ${km}km`;
+    if (dow==='수') return '헬스장 · 🏃 트레드밀 이지 러닝 + 플랭크';
+    if (dow==='목') return `헬스장 · 🦵 하체 B 힙·햄스트링 + 🏃 러닝 ${km}km`;
+    if (dow==='금') return '헬스장 · 💪 상체 B 밀기 + 🏃 러닝 2km';
+    if (dow==='토') return '🏃 주말 러닝 (조금씩 거리 늘리기)';
+    return '🚴 실내 사이클 30분 + 스트레칭';
+  }
   if (dow==='월') return '헬스장 · 💪 상체 A 당기기·턱걸이 40분';
   if (dow==='금') return '헬스장 · 💪 상체 B 밀기·어깨 40분';
   if (dow==='수') return '헬스장 · 🦵 하체 A 스쿼트·허벅지 40분';
@@ -524,6 +537,7 @@ function eveningPlan(dow, date){
     if (dow==='금') return '🎾 테니스 레슨';
     return '🎾 테니스 기초연습 · 10~20분';
   }
+  if (date >= S3_FROM) return '🏊 수영 · 🚴 사이클 · 🎾 테니스 레슨 중 하나 30분 — 쉬어도 OK (보너스)';
   if (dow==='금') return '🎾 테니스 레슨';
   if (dow==='토'||dow==='일') return '🏊 수영 또는 🚴 사이클 골라서 30분 (선택)';
   return '🏊 수영 또는 🚴 사이클 골라서 30분';
@@ -559,13 +573,14 @@ async function renderDay(){
 
   const dow = data.dow || dowOf(date);
   const checks = data.checks || {};
-  const doneCount = countDone(checks);
+  const doneCount = countDone(checks, date);
+  const BIG_N = bigN(date);
   const pct = Math.round(doneCount/BIG_N*100);
   const b = data.body || {};
 
   const bigChecks = [
     { prop:'아침 완료', emoji:'🌅', title:'아침 운동 완료', desc:morningPlan(dow, date, data.place) },
-    { prop:'저녁 완료', emoji:'🌙', title:'저녁 운동 완료', desc:eveningPlan(dow, date) },
+    { prop:'저녁 완료', emoji:'🌙', title: date >= S3_FROM ? '저녁 운동 (선택 · 보너스)' : '저녁 운동 완료', desc:eveningPlan(dow, date) },
     { prop:'산책 완료', emoji:'🚶', title:'산책 완료', desc: date >= NEW_PLAN_FROM ? '강아지 산책 2km · 비 오면 실내 걷기·놀이로 대체' : '가볍게 걷기' },
   ];
 
@@ -823,7 +838,8 @@ async function saveMemo(date){
 
 function refreshRing(date){
   const data = dayCache[date]; if(!data) return;
-  const done = countDone(data.checks);
+  const done = countDone(data.checks, date);
+  const BIG_N = bigN(date);
   const ring = $('day-body').querySelector('.ring');
   if (ring){
     const C = 2*Math.PI*28;
@@ -859,8 +875,8 @@ function renderCalendar(){
     let dotCls = '', dietMark = '';
     if (within){
       const row = overview.find(r=> r.date===ds);
-      const n = row ? countDone(row.checks) : 0;
-      dotCls = n>=BIG_N ? 'full' : n>0 ? 'partial' : '';
+      const n = row ? countDone(row.checks, ds) : 0;
+      dotCls = n>=bigN(ds) ? 'full' : n>0 ? 'partial' : '';
       const st = row ? dietState(row.checks) : 'none';
       dietMark = st==='good' ? '🥗' : st==='free' ? '🎉' : '';
     }
@@ -875,9 +891,9 @@ function renderCalendar(){
 function renderOverview(){
   const season = seasonOf(selectedDate) || SEASONS[SEASONS.length-1];
   const rows = overview.filter(d=> d.date>=season.start && d.date<=season.end);
-  const total = rows.length * BIG_N;
-  const done = rows.reduce((s,d)=> s + countDone(d.checks), 0);
-  const fullDays = rows.filter(d=> countDone(d.checks)===BIG_N).length;
+  const total = rows.reduce((s,d)=> s + bigN(d.date), 0);
+  const done = rows.reduce((s,d)=> s + countDone(d.checks, d.date), 0);
+  const fullDays = rows.filter(d=> countDone(d.checks, d.date)===bigN(d.date)).length;
   const pct = total ? Math.round(done/total*100) : 0;
   const dietGood = rows.filter(d=> dietState(d.checks)==='good').length;
   const freeDays = rows.filter(d=> dietState(d.checks)==='free').length;
