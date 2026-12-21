@@ -205,19 +205,29 @@ export default async function handler(req, res) {
 
     // ── 전체 요약 (달력 / 진행률 / 식단·기록 통계) ─────────────────────
     if (req.method === 'GET') {
-      const r = await fetch(`${NOTION_API}/databases/${DB_ID}/query`, {
-        method: 'POST',
-        headers: notionHeaders(),
-        body: JSON.stringify({ sorts: [{ property: '운동일', direction: 'ascending' }], page_size: 100 }),
-      });
-      const data = await r.json();
-      if (!r.ok) {
-        return res.status(r.status).json({
-          error: data.message, notion_code: data.code, db_id: DB_ID,
-          hint: '통합(integration)이 DB에 공유되어 있는지, NOTION_DB_ID 가 맞는지 확인하세요.',
+      // Notion 은 한 번에 최대 100개만 주므로, 시즌이 늘어나도 끝까지 이어서 읽음
+      const pages = [];
+      let cursor;
+      do {
+        const r = await fetch(`${NOTION_API}/databases/${DB_ID}/query`, {
+          method: 'POST',
+          headers: notionHeaders(),
+          body: JSON.stringify({
+            sorts: [{ property: '운동일', direction: 'ascending' }], page_size: 100,
+            ...(cursor ? { start_cursor: cursor } : {}),
+          }),
         });
-      }
-      const days = (data.results || []).map((pg) => {
+        const data = await r.json();
+        if (!r.ok) {
+          return res.status(r.status).json({
+            error: data.message, notion_code: data.code, db_id: DB_ID,
+            hint: '통합(integration)이 DB에 공유되어 있는지, NOTION_DB_ID 가 맞는지 확인하세요.',
+          });
+        }
+        pages.push(...(data.results || []));
+        cursor = data.has_more ? data.next_cursor : null;
+      } while (cursor);
+      const days = pages.map((pg) => {
         const b = propsOf(pg);
         return {
           date: b.date, title: b.title, dow: b.dow, place: b.place, kind: b.kind,
