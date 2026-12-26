@@ -340,6 +340,7 @@ const MORNING_GYM_DOWS = ['월','수','토']; // 12/10까지: 그 외는 집 · 
 const BIG_PROPS = ['아침 완료','저녁 완료','산책 완료'];
 // 시즌 3부터 저녁 운동은 '선택(보너스)' → 진행률은 아침 + 산책 2개만 셈 (저녁은 체크는 되지만 % 에는 안 들어감)
 const S3_FROM = '2027-01-16';
+const WEEKLY_FROM = '2026-12-27'; // 이날부터 월 상체A·화 하체A·수 러닝·목 하체B·금 상체B (+러닝) · 토 러닝 · 일 사이클
 // 여행(장소=호텔) 날도 저녁은 보너스 → 아침 + 걷기 2개만 셈
 const isTrip = (place)=> place === '호텔';
 const bigPropsFor = (date, place)=> (date >= S3_FROM || isTrip(place)) ? ['아침 완료','산책 완료'] : BIG_PROPS;
@@ -517,8 +518,8 @@ function morningRule(dow, date){
 // 아침 운동 설명 (12/11부터: 월·금 상체 / 화·목·토 러닝 / 수·일 하체)
 function morningPlan(dow, date, place){
   if (date < NEW_PLAN_FROM) return `${place || morningRule(dow, date)} · 30~40분`;
-  if (date >= S3_FROM){ // 시즌 3: 근력 날에도 러닝 · 토 러닝 · 일 사이클
-    const km = date >= '2027-02-01' ? 3 : 2;
+  if (date >= WEEKLY_FROM){ // 12/27부터 새 주간 구성: 근력 날에도 러닝 · 토 러닝 · 일 사이클
+    const km = (date >= S3_FROM && date < '2027-02-01') ? 2 : 3; // 시즌 3 첫 2주만 2km
     if (dow==='월') return `헬스장 · 💪 상체 A 당기기 + 🏃 러닝 ${km}km`;
     if (dow==='화') return `헬스장 · 🦵 하체 A 스쿼트 + 🏃 러닝 ${km}km`;
     if (dow==='수') return '헬스장 · 🏃 트레드밀 이지 러닝 + 플랭크';
@@ -542,6 +543,7 @@ function eveningPlan(dow, date){
     return '🎾 테니스 기초연습 · 10~20분';
   }
   if (date >= S3_FROM) return '🏊 수영 · 🚴 사이클 · 🎾 테니스 레슨 중 하나 30분 — 쉬어도 OK (보너스)';
+  if (date >= WEEKLY_FROM) return '🏊 수영 · 🚴 사이클 · 🎾 테니스 레슨 중 하나 30분';
   if (dow==='금') return '🎾 테니스 레슨';
   if (dow==='토'||dow==='일') return '🏊 수영 또는 🚴 사이클 골라서 30분 (선택)';
   return '🏊 수영 또는 🚴 사이클 골라서 30분';
