@@ -519,7 +519,7 @@ function morningRule(dow, date){
 function morningPlan(dow, date, place){
   if (date < NEW_PLAN_FROM) return `${place || morningRule(dow, date)} · 30~40분`;
   if (date >= WEEKLY_FROM){ // 12/27부터 새 주간 구성: 근력 날에도 러닝 · 토 러닝 · 일 사이클
-    const km = (date >= S3_FROM && date < '2027-02-01') ? 2 : 3; // 시즌 3 첫 2주만 2km
+    const km = 3; // 근력 후 러닝 3km (금요일만 2km)
     if (dow==='월') return `헬스장 · 💪 상체 A 당기기 + 🏃 러닝 ${km}km`;
     if (dow==='화') return `헬스장 · 🦵 하체 A 스쿼트 + 🏃 러닝 ${km}km`;
     if (dow==='수') return '헬스장 · 🏃 트레드밀 이지 러닝 + 플랭크';
